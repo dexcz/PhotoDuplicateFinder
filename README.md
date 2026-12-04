@@ -6,7 +6,7 @@ A Windows Forms desktop app for finding exact duplicates and visually similar ve
 
 ## Scan and review
 
-1. Choose a folder. On startup, the app selects the folder from your last completed scan if it is still available. Leave **Include subfolders** checked to scan nested folders.
+1. Choose a folder. Check **Include subfolders** to scan nested folders. On startup, the app restores the search mode and **Include subfolders** setting from your last completed scan. It also selects the saved folder if it is still available.
 2. Choose **Exact files** to compare file size and SHA-256, or **Similar photos** to find resized and re-encoded versions. Click **Scan**.
 3. In **Similar photos**, select a file and click **Compare versions…** to view two images side by side. Each pane shows the resolution, file size and path. Use its dropdown to inspect other versions in the group. The highest pixel count appears first.
 4. Check the files you want to remove. Visual matches require manual selection. In exact mode, **Check extra copies** keeps the first unchecked path in each group and checks the rest.

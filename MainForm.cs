@@ -17,7 +17,7 @@ namespace PhotoDuplicateFinder
     internal sealed class MainForm : Form
     {
         private const string SettingsKey = @"HKEY_CURRENT_USER\Software\PhotoDuplicateFinder";
-        private const string LastFolderValue = "LastScannedFolder";
+        private const string LastScanValue = "LastScan";
         private readonly Button browse = Button("Choose folder…");
         private readonly Button scan = Button("Scan");
         private readonly Button cancel = Button("Cancel scan");
@@ -98,6 +98,7 @@ namespace PhotoDuplicateFinder
                     SelectedPath = folder.Text, ShowNewFolderButton = false })
                     if (picker.ShowDialog(this) == DialogResult.OK) { folder.Text = picker.SelectedPath; ResetResults(); }
             };
+            RestoreLastScan();
             recursive.CheckedChanged += delegate { ResetResults(); };
             mode.SelectedIndexChanged += delegate { ResetResults(); };
             compare.Click += delegate { CompareSelected(); };
@@ -119,29 +120,44 @@ namespace PhotoDuplicateFinder
                 }
             };
             FormClosed += delegate { previewVersion++; SetPicture(null); };
-            folder.Text = LoadLastScannedFolder();
             ResetResults();
         }
 
-        private static string LoadLastScannedFolder()
+        private void RestoreLastScan()
         {
             try
             {
-                string path = Registry.GetValue(SettingsKey, LastFolderValue, null) as string;
-                return Directory.Exists(path) ? path : string.Empty;
+                var saved = Registry.GetValue(SettingsKey, LastScanValue, null) as string[];
+                string path;
+                if (saved != null && saved.Length == 3)
+                {
+                    path = saved[0];
+                    mode.SelectedIndex = saved[1] == "similar" ? 1 : 0;
+                    recursive.Checked = saved[2] != "top-only";
+                }
+                else
+                {
+                    // Earlier versions stored only the folder.
+                    path = Registry.GetValue(SettingsKey, "LastScannedFolder", null) as string;
+                }
+                folder.Text = Directory.Exists(path) ? path : string.Empty;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
             {
-                return string.Empty;
+                Trace.WriteLine("Could not restore the last scan settings. " + ex.Message);
             }
         }
 
-        private static void RememberScannedFolder(string path)
+        private static void RememberScan(string path, bool visual, bool includeSubfolders)
         {
-            try { Registry.SetValue(SettingsKey, LastFolderValue, path, RegistryValueKind.String); }
+            try
+            {
+                string[] settings = { path, visual ? "similar" : "exact", includeSubfolders ? "recursive" : "top-only" };
+                Registry.SetValue(SettingsKey, LastScanValue, settings, RegistryValueKind.MultiString);
+            }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
             {
-                Trace.WriteLine("Could not save the last scanned folder. " + ex.Message);
+                Trace.WriteLine("Could not save the last scan settings. " + ex.Message);
             }
         }
 
@@ -279,7 +295,7 @@ namespace PhotoDuplicateFinder
                         found.Photos, found.Groups.Count, found.Groups.Sum(g => g.Paths.Count - 1), found.Skipped);
                 if (files.Items.Count > 0) files.Items[0].Selected = true;
                 status.Text += "    Elapsed: " + Duration(Math.Floor(elapsed.Elapsed.TotalSeconds));
-                RememberScannedFolder(root);
+                RememberScan(root, visual, includeSubfolders);
             }
             catch (OperationCanceledException) { ResetResults(); status.Text = "Scan canceled."; }
             catch (Exception ex) { status.Text = "Scan failed. " + ex.Message; }
