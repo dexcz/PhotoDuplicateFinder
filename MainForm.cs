@@ -5,15 +5,19 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 
 namespace PhotoDuplicateFinder
 {
     internal sealed class MainForm : Form
     {
+        private const string SettingsKey = @"HKEY_CURRENT_USER\Software\PhotoDuplicateFinder";
+        private const string LastFolderValue = "LastScannedFolder";
         private readonly Button browse = Button("Choose folder…");
         private readonly Button scan = Button("Scan");
         private readonly Button cancel = Button("Cancel scan");
@@ -115,7 +119,30 @@ namespace PhotoDuplicateFinder
                 }
             };
             FormClosed += delegate { previewVersion++; SetPicture(null); };
+            folder.Text = LoadLastScannedFolder();
             ResetResults();
+        }
+
+        private static string LoadLastScannedFolder()
+        {
+            try
+            {
+                string path = Registry.GetValue(SettingsKey, LastFolderValue, null) as string;
+                return Directory.Exists(path) ? path : string.Empty;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
+            {
+                return string.Empty;
+            }
+        }
+
+        private static void RememberScannedFolder(string path)
+        {
+            try { Registry.SetValue(SettingsKey, LastFolderValue, path, RegistryValueKind.String); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
+            {
+                Trace.WriteLine("Could not save the last scanned folder. " + ex.Message);
+            }
         }
 
         private static Button Button(string text)
@@ -252,6 +279,7 @@ namespace PhotoDuplicateFinder
                         found.Photos, found.Groups.Count, found.Groups.Sum(g => g.Paths.Count - 1), found.Skipped);
                 if (files.Items.Count > 0) files.Items[0].Selected = true;
                 status.Text += "    Elapsed: " + Duration(Math.Floor(elapsed.Elapsed.TotalSeconds));
+                RememberScannedFolder(root);
             }
             catch (OperationCanceledException) { ResetResults(); status.Text = "Scan canceled."; }
             catch (Exception ex) { status.Text = "Scan failed. " + ex.Message; }
